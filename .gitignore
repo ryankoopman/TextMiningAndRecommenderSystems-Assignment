@@ -1,0 +1,6 @@
+TVs-all-merged.json
+*.zip
+__pycache__/
+*.png
+.ipynb_checkpoints/
+.venv/
