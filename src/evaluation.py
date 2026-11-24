@@ -25,3 +25,16 @@ def scalability_metrics(candidates, true_pairs, n_products):
 
     return {"comparisons": n_comparisons, "found": found, "PQ": pq, "PC": pc,
             "F1*": f1_star, "fraction": fraction}
+
+
+def duplicate_metrics(predicted, true_pairs):
+    """Precision, recall and F1 of the final duplicate prediction (pairs, as in the assignment).
+
+    TP = predicted and real duplicate, FP = predicted but not a duplicate,
+    FN = real duplicate not predicted (also those LSH never proposed as a candidate).
+    """
+    tp = len(predicted & true_pairs)
+    precision = tp / len(predicted) if predicted else 0.0       # TP / (TP + FP)
+    recall = tp / len(true_pairs) if true_pairs else 0.0        # TP / (TP + FN)
+    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0.0
+    return {"TP": tp, "precision": precision, "recall": recall, "F1": f1}

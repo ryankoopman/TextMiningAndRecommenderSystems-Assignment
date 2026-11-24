@@ -30,13 +30,24 @@ def load_products(path):
     return products
 
 
+def _join_hyphens(match):
+    """Remove hyphens from a word only if it contains a digit (a model number like lc-60le857u).
+
+    Words without digits (led-lcd, wi-fi) stay split so they still match titles written
+    with a space.
+    """
+    w = match.group()
+    return w.replace("-", "") if any(ch.isdigit() for ch in w) else w
+
+
 def clean_title(title):
-    """Lower-case, remove shop noise, normalise units, drop stop words."""
+    """Lower-case, remove shop noise, normalise units, join model numbers, drop stop words."""
     t = title.lower()
     for pat in SHOP_NOISE:
         t = re.sub(pat, " ", t)
     t = re.sub(r'(\d)\s?("|”|-inch|inches|inch)', r"\1inch", t)
     t = re.sub(r"(\d)\s?(-hz|hertz|hz)", r"\1hz", t)
+    t = re.sub(r"[a-z0-9]+(?:-[a-z0-9]+)+", _join_hyphens, t)   # lc-60le857u -> lc60le857u
     t = re.sub(r"[^a-z0-9\.\s]", " ", t)
     tokens = [w for w in t.split() if w not in STOPWORDS]
     return " ".join(tokens)
