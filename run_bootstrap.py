@@ -23,13 +23,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from src.bootstrap import bootstrap_split, prepare
-from src.classifier import FEATURES, scorer, select_lambda, train_sgd, training_data
+from src.classifier import (FEATURES, balance, scorer, select_lambda, shares_model_token,
+                            train_sgd, training_data)
 from src.duplicate_check import cosine, jaccard, predict_duplicates, tune_threshold
 from src.evaluation import duplicate_metrics, scalability_metrics
 from src.minhash_lsh import band_configs, drop_same_shop_pairs, lsh_candidate_pairs
 from src.preprocessing import load_products
 
-CHECKS = ["jaccard", "cosine", "learned"]
+CHECKS = ["jaccard", "cosine", "rule", "learned", "balanced"]
+PLOT_CHECKS = ["none", "jaccard", "cosine", "learned"]   # rule coincides with learned; ablations in the table
 METRICS = ["fraction", "PQ", "PC", "F1*", "precision", "recall", "F1", "t"]
 
 # Categorical slots 1-3 of the validated reference palette, in fixed order; markers differ too,
@@ -39,15 +41,19 @@ STYLE = {
     "jaccard": {"color": "#eb6834", "marker": "s", "label": "Jaccard check"},
     "cosine":  {"color": "#1baf7a", "marker": "^", "label": "TF-IDF cosine check"},
     "learned": {"color": "#eda100", "marker": "D", "label": "learned check (SGD)"},
+    "rule":     {"color": "#e87ba4", "marker": "v", "label": "rule: shared model token"},
+    "balanced": {"color": "#008300", "marker": "P", "label": "learned, balanced classes"},
 }
 TEXT, TEXT_2, GRID = "#0b0b0b", "#52514e", "#e5e5e5"
 
 
-def similarity(data, check, model=None):
+def similarity(data, check, models=None):
     """Similarity function sim(i, j) of a check, on the products of one prepared set.
-    model = (w, w0) of the learned check, trained on this bootstrap's training set."""
-    if check == "learned":
-        return scorer(data, *model)
+    models = {"learned": (w, w0), "balanced": (w, w0)}, trained on this bootstrap's training set."""
+    if check == "rule":
+        return lambda i, j: shares_model_token(data, i, j)
+    if check in ("learned", "balanced"):
+        return scorer(data, *models[check])
     if check == "jaccard":
         sets = data["sets"]
         return lambda i, j: jaccard(sets[i], sets[j])
@@ -71,9 +77,12 @@ def run_bootstrap(products, s, args):
     X, y = training_data(train, candidates(train, args.train_b, args.train_r))
     lam, _ = select_lambda(X, y, seed=args.seed + s)
     w, w0 = train_sgd(X, y, lam, seed=args.seed + s)
-    model = (w, w0)
+    Xb, yb = balance(X, y)                                  # ablation: equal class weight
+    wb, w0b = train_sgd(Xb, yb, lam, seed=args.seed + s)
+    models = {"learned": (w, w0), "balanced": (wb, w0b)}
     weights = {"bootstrap": s, "lambda": lam, "train_pairs": len(y),
-               "train_duplicates": int(y.sum()), "w0": w0, **dict(zip(FEATURES, w))}
+               "train_duplicates": int(y.sum()), "w0": w0, **dict(zip(FEATURES, w)),
+               "bal_w0": w0b, **{"bal_" + f: v for f, v in zip(FEATURES, wb)}}
 
     rows = []
     for b, r in band_configs(args.n_hashes):
@@ -89,8 +98,8 @@ def run_bootstrap(products, s, args):
                      "precision": sc["PQ"], "recall": sc["PC"], "F1": sc["F1*"]})
 
         for check in CHECKS:
-            t, _ = tune_threshold(train_cands, similarity(train, check, model), train["true_pairs"])
-            predicted = predict_duplicates(test_cands, similarity(test, check, model), t)
+            t, _ = tune_threshold(train_cands, similarity(train, check, models), train["true_pairs"])
+            predicted = predict_duplicates(test_cands, similarity(test, check, models), t)
             m = duplicate_metrics(predicted, test["true_pairs"])
             rows.append({**base, "check": check, "t": t,
                          "precision": m["precision"], "recall": m["recall"], "F1": m["F1"]})
@@ -128,7 +137,7 @@ def print_table(agg):
 def plot(agg, path, title):
     """PQ, PC, F1* and F1 against the mean fraction of comparisons, +-1 std band."""
     fig, axes = plt.subplots(2, 2, figsize=(10, 7.5))
-    panels = [("PQ", ["none"]), ("PC", ["none"]), ("F1*", ["none"]), ("F1", ["none"] + CHECKS)]
+    panels = [("PQ", ["none"]), ("PC", ["none"]), ("F1*", ["none"]), ("F1", PLOT_CHECKS)]
     for ax, (key, checks) in zip(axes.flat, panels):
         for check in checks:
             pts = sorted((a for a in agg if a["check"] == check and a["fraction"] > 0),
@@ -197,9 +206,11 @@ def main():
     print("\n=== Learned weights (mean +- std over bootstraps) ===")
     lambdas = [wt["lambda"] for wt in all_weights]
     print(f"lambda chosen: {lambdas}")
-    for key in ["w0"] + FEATURES:
-        vals = np.array([wt[key] for wt in all_weights])
-        print(f"  {key:<15} {vals.mean():+.3f} +- {vals.std(ddof=1) if len(vals) > 1 else 0:.3f}")
+    for prefix, title in [("", "learned"), ("bal_", "learned, balanced classes")]:
+        print(f" {title}:")
+        for key in ["w0"] + FEATURES:
+            vals = np.array([wt[prefix + key] for wt in all_weights])
+            print(f"  {key:<15} {vals.mean():+.3f} +- {vals.std(ddof=1) if len(vals) > 1 else 0:.3f}")
     plot(agg, f"{args.out}.png",
          f"Bootstrap results ({args.bootstraps} bootstraps; k = {args.k}, n = {args.n_hashes}, "
          f"max_df = {args.max_df})")

@@ -93,6 +93,21 @@ def training_data(data, candidates):
     return X, y
 
 
+def shares_model_token(data, i, j):
+    """Rule check (no learning, for comparison): 1 if the titles share a model token, else 0."""
+    return 1.0 if data["info"][i]["models"] & data["info"][j]["models"] else 0.0
+
+
+def balance(X, y):
+    """Repeat the duplicate pairs so both classes have about equal total weight in one SGD pass.
+    Only ~0.3% of the training pairs are duplicates; without this the squared error is dominated
+    by the non-duplicates."""
+    pos, neg = np.where(y == 1)[0], np.where(y == 0)[0]
+    reps = max(1, round(len(neg) / max(len(pos), 1)))
+    idx = np.concatenate([neg] + [pos] * reps)
+    return X[idx], y[idx]
+
+
 # ---------- training (lecture 7) ----------
 
 def train_sgd(X, y, lam, mu=0.01, epochs=20, seed=0):
