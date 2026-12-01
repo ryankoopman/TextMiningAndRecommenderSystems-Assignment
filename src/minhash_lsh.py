@@ -97,7 +97,7 @@ def drop_same_shop_pairs(candidates, products):
 
 
 def threshold(b, r):
-    """Approximate similarity at which the S-curve is steepest: (1/b)^(1/r) (slide 68)."""
+    """Approximate similarity at which the S-curve is steepest: (1/b)^(1/r) (slides 62-63)."""
     return (1.0 / b) ** (1.0 / r)
 
 
