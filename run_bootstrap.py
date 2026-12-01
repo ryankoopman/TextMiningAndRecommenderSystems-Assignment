@@ -1,7 +1,7 @@
 """Bootstrap evaluation of the full method (the assignment's evaluation procedure).
 
 Usage:
-    python run_bootstrap.py --data TVs-all-merged.json [--bootstraps 10] [--k 4] [--max-df 0.2]
+    python run_bootstrap.py --data TVs-all-merged.json [--bootstraps 10] [--k 4] [--max-df 0.01]
                             [--n-hashes 120] [--seed 0] [--out bootstrap_results]
 
 Per bootstrap s:
@@ -172,7 +172,8 @@ def main():
     parser.add_argument("--bootstraps", type=int, default=10)
     parser.add_argument("--k", type=int, default=4, help="shingle length")
     parser.add_argument("--n-hashes", type=int, default=120)
-    parser.add_argument("--max-df", type=float, default=0.2)
+    parser.add_argument("--max-df", type=float, default=0.01,
+                        help="drop title words in more than this fraction of products (LSH only)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--train-b", type=int, default=60, help="LSH bands for the training pairs")
     parser.add_argument("--train-r", type=int, default=2, help="LSH rows for the training pairs")
