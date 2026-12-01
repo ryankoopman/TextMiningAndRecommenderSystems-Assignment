@@ -7,6 +7,7 @@ products form the training set (about 63%); the products never drawn form the te
 
 import numpy as np
 
+from src.classifier import product_info
 from src.duplicate_check import tfidf_vectors
 from src.evaluation import true_duplicate_pairs
 from src.minhash_lsh import minhash_signatures
@@ -36,5 +37,6 @@ def prepare(products, idx, k, max_df, n_hashes, seed):
         "sets": sets,
         "vecs": tfidf_vectors([clean_title(p["title"]) for p in sub]),
         "M": minhash_signatures(sets, n_hashes, seed=seed),
+        "info": product_info(sub),          # model tokens, brand, screen size (classifier)
         "true_pairs": true_duplicate_pairs(sub),
     }

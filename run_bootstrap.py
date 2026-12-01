@@ -23,12 +23,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from src.bootstrap import bootstrap_split, prepare
+from src.classifier import FEATURES, scorer, select_lambda, train_sgd, training_data
 from src.duplicate_check import cosine, jaccard, predict_duplicates, tune_threshold
 from src.evaluation import duplicate_metrics, scalability_metrics
 from src.minhash_lsh import band_configs, drop_same_shop_pairs, lsh_candidate_pairs
 from src.preprocessing import load_products
 
-CHECKS = ["jaccard", "cosine"]
+CHECKS = ["jaccard", "cosine", "learned"]
 METRICS = ["fraction", "PQ", "PC", "F1*", "precision", "recall", "F1", "t"]
 
 # Categorical slots 1-3 of the validated reference palette, in fixed order; markers differ too,
@@ -37,12 +38,16 @@ STYLE = {
     "none":    {"color": "#2a78d6", "marker": "o", "label": "no check (F1 = F1*)"},
     "jaccard": {"color": "#eb6834", "marker": "s", "label": "Jaccard check"},
     "cosine":  {"color": "#1baf7a", "marker": "^", "label": "TF-IDF cosine check"},
+    "learned": {"color": "#eda100", "marker": "D", "label": "learned check (SGD)"},
 }
 TEXT, TEXT_2, GRID = "#0b0b0b", "#52514e", "#e5e5e5"
 
 
-def similarity(data, check):
-    """Similarity function sim(i, j) of a check, on the products of one prepared set."""
+def similarity(data, check, model=None):
+    """Similarity function sim(i, j) of a check, on the products of one prepared set.
+    model = (w, w0) of the learned check, trained on this bootstrap's training set."""
+    if check == "learned":
+        return scorer(data, *model)
     if check == "jaccard":
         sets = data["sets"]
         return lambda i, j: jaccard(sets[i], sets[j])
@@ -56,11 +61,19 @@ def candidates(data, b, r):
 
 
 def run_bootstrap(products, s, args):
-    """All result rows (one per (b, r, check)) of bootstrap s."""
+    """Result rows (one per (b, r, check)) and the learned weights of bootstrap s."""
     rng = np.random.default_rng(args.seed + s)
     train_idx, test_idx = bootstrap_split(len(products), rng)
     train = prepare(products, train_idx, args.k, args.max_df, args.n_hashes, seed=args.seed + s)
     test = prepare(products, test_idx, args.k, args.max_df, args.n_hashes, seed=args.seed + s)
+
+    # Learned check: trained once, on the training candidates of one lenient LSH setting
+    X, y = training_data(train, candidates(train, args.train_b, args.train_r))
+    lam, _ = select_lambda(X, y, seed=args.seed + s)
+    w, w0 = train_sgd(X, y, lam, seed=args.seed + s)
+    model = (w, w0)
+    weights = {"bootstrap": s, "lambda": lam, "train_pairs": len(y),
+               "train_duplicates": int(y.sum()), "w0": w0, **dict(zip(FEATURES, w))}
 
     rows = []
     for b, r in band_configs(args.n_hashes):
@@ -76,12 +89,12 @@ def run_bootstrap(products, s, args):
                      "precision": sc["PQ"], "recall": sc["PC"], "F1": sc["F1*"]})
 
         for check in CHECKS:
-            t, _ = tune_threshold(train_cands, similarity(train, check), train["true_pairs"])
-            predicted = predict_duplicates(test_cands, similarity(test, check), t)
+            t, _ = tune_threshold(train_cands, similarity(train, check, model), train["true_pairs"])
+            predicted = predict_duplicates(test_cands, similarity(test, check, model), t)
             m = duplicate_metrics(predicted, test["true_pairs"])
             rows.append({**base, "check": check, "t": t,
                          "precision": m["precision"], "recall": m["recall"], "F1": m["F1"]})
-    return rows
+    return rows, weights
 
 
 def aggregate(rows):
@@ -152,15 +165,18 @@ def main():
     parser.add_argument("--n-hashes", type=int, default=120)
     parser.add_argument("--max-df", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--train-b", type=int, default=60, help="LSH bands for the training pairs")
+    parser.add_argument("--train-r", type=int, default=2, help="LSH rows for the training pairs")
     parser.add_argument("--out", default="bootstrap_results", help="prefix of the .csv and .png")
     args = parser.parse_args()
 
     products = load_products(args.data)
-    rows = []
+    rows, all_weights = [], []
     for s in range(args.bootstraps):
         t0 = time.perf_counter()
-        new = run_bootstrap(products, s, args)
+        new, weights = run_bootstrap(products, s, args)
         rows.extend(new)
+        all_weights.append(weights)
         print(f"bootstrap {s + 1}/{args.bootstraps}: train {new[0]['n_train']}, "
               f"test {new[0]['n_test']} ({new[0]['test_duplicates']} true pairs), "
               f"{time.perf_counter() - t0:.0f}s", flush=True)
@@ -170,12 +186,24 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
 
+    with open(f"{args.out}_weights.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(all_weights[0].keys()))
+        writer.writeheader()
+        writer.writerows(all_weights)
+
     agg = aggregate(rows)
     print_table(agg)
+
+    print("\n=== Learned weights (mean +- std over bootstraps) ===")
+    lambdas = [wt["lambda"] for wt in all_weights]
+    print(f"lambda chosen: {lambdas}")
+    for key in ["w0"] + FEATURES:
+        vals = np.array([wt[key] for wt in all_weights])
+        print(f"  {key:<15} {vals.mean():+.3f} +- {vals.std(ddof=1) if len(vals) > 1 else 0:.3f}")
     plot(agg, f"{args.out}.png",
          f"Bootstrap results ({args.bootstraps} bootstraps; k = {args.k}, n = {args.n_hashes}, "
          f"max_df = {args.max_df})")
-    print(f"\nSaved {args.out}.csv and {args.out}.png")
+    print(f"\nSaved {args.out}.csv, {args.out}_weights.csv and {args.out}.png")
 
 
 if __name__ == "__main__":
