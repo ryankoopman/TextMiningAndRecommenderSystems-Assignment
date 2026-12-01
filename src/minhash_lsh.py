@@ -77,11 +77,16 @@ def lsh_candidate_pairs(M, b, r):
     if b * r > n_hashes:
         raise ValueError(f"b * r = {b * r} exceeds signature length {n_hashes}")
 
+    # A product with an empty shingle set keeps 'infinity' in every row of its signature. All such
+    # products would share every bucket and become meaningless candidates, so they are skipped:
+    # an empty representation has nothing to compare.
+    non_empty = [col for col in range(n_cols) if M[0, col] != np.iinfo(np.int64).max]
+
     candidates = set()
     for band in range(b):
         band_rows = M[band * r:(band + 1) * r, :]
         buckets = defaultdict(list)
-        for col in range(n_cols):
+        for col in non_empty:
             # The bucket key is the band itself: columns only share a bucket if they agree
             # on all r values of the band (the 'many buckets' assumption of slide 50).
             buckets[band_rows[:, col].tobytes()].append(col)
