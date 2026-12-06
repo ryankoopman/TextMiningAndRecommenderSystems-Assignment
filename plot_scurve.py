@@ -76,8 +76,6 @@ def main():
     ax.plot([], [], color=TEXT_2, linewidth=1.5, label="theory 1 - (1 - s^r)^b")
     ax.set_xlabel("Jaccard similarity of the shingle sets", color=TEXT_2)
     ax.set_ylabel("Probability of becoming a candidate", color=TEXT_2)
-    ax.set_title("Measured (markers) vs theoretical S-curve (lines)", color=TEXT, loc="left",
-                 fontsize=11)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1.02)
     ax.grid(color=GRID, linewidth=0.8)
