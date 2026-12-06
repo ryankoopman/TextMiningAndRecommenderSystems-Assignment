@@ -57,7 +57,8 @@ def main():
         ax.set_ylim(bottom=0)
     axes.flat[1].set_ylim(0, 1.02)
     axes.flat[3].legend(frameon=False, fontsize=9, loc="lower right")
-    fig.suptitle(args.title, color=TEXT)
+    if args.title:                       # an empty --title= leaves the title out (e.g. for a paper)
+        fig.suptitle(args.title, color=TEXT)
     fig.tight_layout()
     fig.savefig(args.out, dpi=200)
 
