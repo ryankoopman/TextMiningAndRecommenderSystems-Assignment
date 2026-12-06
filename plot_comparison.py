@@ -37,6 +37,7 @@ def main():
     parser.add_argument("--labels", nargs="+", required=True)
     parser.add_argument("--check", default="learned")
     parser.add_argument("--out", default="comparison_maxdf.png")
+    parser.add_argument("--title", default="Effect of the IDF filter on the LSH trade-off (mean over bootstraps)")
     args = parser.parse_args()
 
     runs = [load(p, args.check) for p in args.csv]
@@ -55,8 +56,8 @@ def main():
         ax.tick_params(colors=TEXT_2)
         ax.set_ylim(bottom=0)
     axes.flat[1].set_ylim(0, 1.02)
-    axes.flat[3].legend(frameon=False, fontsize=9, loc="upper left")
-    fig.suptitle("Effect of the IDF filter on the LSH trade-off (mean over bootstraps)", color=TEXT)
+    axes.flat[3].legend(frameon=False, fontsize=9, loc="lower right")
+    fig.suptitle(args.title, color=TEXT)
     fig.tight_layout()
     fig.savefig(args.out, dpi=200)
 
