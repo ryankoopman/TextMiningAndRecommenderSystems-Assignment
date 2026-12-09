@@ -48,7 +48,8 @@ def main():
     bins = np.minimum((sims / BIN).astype(int), int(1 / BIN) - 1)
     print(f"{len(pairs):,} pairs; {np.mean(sims == 0):.1%} have Jaccard 0")
 
-    fig, ax = plt.subplots(figsize=(6.5, 4.5))
+    # Small figure, so that it stays readable at about half the text width in the paper
+    fig, ax = plt.subplots(figsize=(4.0, 2.9))
     s_grid = np.linspace(0, 1, 200)
     for (b, r), st in zip(CONFIGS, STYLES):
         cands = lsh_candidate_pairs(M, b, r)
@@ -68,20 +69,19 @@ def main():
             xs.append(sims[mask].mean())
             ys.append(measured)
             print(f"  {k * BIN:.2f}-{(k + 1) * BIN:.2f} {mask.sum():9,d} {measured:9.3f} {theory:7.3f}")
-        label = f"b={b}, r={r} (t ≈ {threshold(b, r):.2f})"
         ax.plot(s_grid, 1 - (1 - s_grid ** r) ** b, color=st["color"], linewidth=1.5)
-        ax.plot(xs, ys, linestyle="none", color=st["color"], marker=st["marker"], markersize=6,
-                label=label)
+        ax.plot(xs, ys, linestyle="none", color=st["color"], marker=st["marker"], markersize=4)
+        # Direct label right of the steep part of the curve (no legend: too narrow)
+        t = threshold(b, r)
+        ax.annotate(f"b={b}, r={r}", (t + 0.04, 0.55), fontsize=7, color=TEXT_2)
 
-    ax.plot([], [], color=TEXT_2, linewidth=1.5, label="theory 1 - (1 - s^r)^b")
-    ax.set_xlabel("Jaccard similarity of the shingle sets", color=TEXT_2)
-    ax.set_ylabel("Probability of becoming a candidate", color=TEXT_2)
+    ax.set_xlabel("Jaccard similarity of the shingle sets", color=TEXT_2, fontsize=8)
+    ax.set_ylabel("P(candidate)", color=TEXT_2, fontsize=8)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1.02)
     ax.grid(color=GRID, linewidth=0.8)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.tick_params(colors=TEXT_2)
-    ax.legend(frameon=False, fontsize=8, loc="lower right")
+    ax.tick_params(colors=TEXT_2, labelsize=7)
     fig.tight_layout()
     fig.savefig(args.out, dpi=200)
     print(f"\nSaved {args.out}")

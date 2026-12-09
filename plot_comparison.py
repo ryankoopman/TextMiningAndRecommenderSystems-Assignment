@@ -21,14 +21,14 @@ TEXT, TEXT_2, GRID = "#0b0b0b", "#52514e", "#e5e5e5"
 
 
 def load(path, check):
-    """Mean fraction, PQ, PC, F1* and F1 (of `check`) per (b, r), over the bootstraps."""
+    """Per (b, r): (mean, std) over the bootstraps of fraction, PQ, PC, F1* and F1 (of `check`)."""
     groups = defaultdict(list)
     with open(path, encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if row["check"] == check:
                 groups[(int(row["b"]), int(row["r"]))].append(
                     [float(row[k]) for k in ("fraction", "PQ", "PC", "F1*", "F1")])
-    return {br: np.mean(v, axis=0) for br, v in groups.items()}
+    return {br: (np.mean(v, axis=0), np.std(v, axis=0, ddof=1)) for br, v in groups.items()}
 
 
 def main():
@@ -45,9 +45,15 @@ def main():
     for ax, (k, title) in zip(axes.flat, [(1, "PQ"), (2, "PC"), (3, "F1*"),
                                           (4, f"F1 ({args.check} check)")]):
         for run, label, st in zip(runs, args.labels, STYLES):
-            pts = sorted((v for v in run.values() if v[0] > 0), key=lambda v: v[0])
-            ax.plot([p[0] for p in pts], [p[k] for p in pts], color=st["color"],
-                    marker=st["marker"], markersize=5, linewidth=1.5, label=label)
+            pts = sorted((ms for ms in run.values() if ms[0][0] > 0), key=lambda ms: ms[0][0])
+            x = np.array([m[0] for m, _ in pts])
+            y = np.array([m[k] for m, _ in pts])
+            sd = np.array([s[k] for _, s in pts])
+            # +-1 standard deviation over the bootstraps as a light band
+            ax.fill_between(x, np.clip(y - sd, 0, None), y + sd, color=st["color"], alpha=0.15,
+                            linewidth=0)
+            ax.plot(x, y, color=st["color"], marker=st["marker"], markersize=5, linewidth=1.5,
+                    label=label)
         ax.set_xscale("log")
         ax.set_xlabel("Fraction of comparisons (log scale)", color=TEXT_2)
         ax.set_title(title, color=TEXT, loc="left", fontsize=11)
@@ -64,7 +70,8 @@ def main():
 
     print(f"{'b, r':<8}" + "".join(f"| {lab:<30}" for lab in args.labels))
     for br in sorted(runs[0], key=lambda x: -x[0]):
-        cells = "".join(f"| {r[br][0]:7.2%} PC {r[br][2]:.3f} F1 {r[br][4]:.3f}  " for r in runs)
+        cells = "".join(f"| {r[br][0][0]:7.2%} PC {r[br][0][2]:.3f} F1 {r[br][0][4]:.3f}  "
+                        for r in runs)
         print(f"{br[0]:>3}, {br[1]:<3}{cells}")
     print(f"\nSaved {args.out}")
 
