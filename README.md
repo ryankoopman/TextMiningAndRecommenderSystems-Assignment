@@ -134,6 +134,21 @@ python run_bootstrap.py --data TVs-all-merged.json --k 4 --max-df 0.01 --out boo
 python plot_comparison.py --csv bootstrap_results.csv bootstrap_maxdf001.csv bootstrap_final.csv --labels "k=4, max_df=0.2" "k=4, max_df=0.01" "k=5, max_df=0.005 (final)" --out comparison_final.png --title "Effect of the IDF filter and shingle length (mean over 10 bootstraps)"
 ```
 
+Sensitivity runs (one setting changed at a time, same 10 bootstraps). Around the final model
+(`fin_*`):
+
+```
+python run_bootstrap.py --data TVs-all-merged.json --k 4 --out fin_k4
+python run_bootstrap.py --data TVs-all-merged.json --k 6 --out fin_k6
+python run_bootstrap.py --data TVs-all-merged.json --max-df 0.01 --out fin_df001
+python run_bootstrap.py --data TVs-all-merged.json --n-hashes 60 --out fin_n60
+```
+
+(likewise `--n-hashes 240` / `480`). The `sens_*` files are the same kind of runs around an
+earlier setting (k = 4, `max_df = 0.01`), e.g.
+`--k 4 --max-df 0.01 --n-hashes 60 --out sens_n60`; `sens_k3` / `sens_k5` change k, and
+`sens_df0005` / `sens_df002` change `max_df`.
+
 Measured vs theoretical S-curve of the LSH step (no labels used; about 1 minute):
 
 ```
